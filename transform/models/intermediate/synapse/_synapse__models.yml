@@ -563,7 +563,7 @@ models:
     description: |
       Compares membership across reconstructed captures within each team.
       Distinct member timestamps are ordered within the team.
-      
+
       Because team members are snapshotted individually, rather than as a team, we
       need to assign individual records to a snapshot capture group. A gap of at least
       60 seconds starts a new capture group; smaller adjacent gaps between rows for
@@ -573,7 +573,7 @@ models:
       member supplies their metadata. Following this heuristic, snapshots which were
       triggered by separate events may be merged into a single capture group, and a pause of
       at least 60 seconds within a snapshot may split the records into separate capture groups;
-      no capture ID is available, so we're not able to definitively assign records from a single 
+      no capture ID is available, so we're not able to definitively assign records from a single
       snapshot event to a single capture group.
     constraints:
       - type: primary_key
@@ -598,7 +598,8 @@ models:
       - name: approximate_event_timestamp
         data_type: TIMESTAMP_NTZ
         description: |
-          UTC time of the earliest member row in the reconstructed team capture group; an observation time rather than an exact change time.
+          UTC start of the reconstructed team capture group that first showed the transition.
+          For a depart event, this is the start of the first subsequent group without the user.
         constraints:
           - type: not_null
         data_tests:
@@ -606,7 +607,9 @@ models:
       - name: event_type
         data_type: VARCHAR
         description: |
-          Observed transition: join when newly present, update when a continuing member changes manager status, or depart when absent from the next reconstructed team capture.
+          Observed transition: join when newly present, update when a continuing member's recorded
+          manager status changes (including to or from null), or depart when absent from the next
+          reconstructed team capture.
         data_tests:
           - not_null
           - accepted_values:

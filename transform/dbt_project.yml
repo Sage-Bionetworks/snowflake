@@ -47,5 +47,3 @@ models:
             +refresh_mode: FULL
         synapse_aggregate:
           +schema: synapse_aggregate
-        synapse_event:
-          +schema: synapse_event

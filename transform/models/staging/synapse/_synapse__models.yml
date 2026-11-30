@@ -845,7 +845,7 @@ models:
       - name: is_admin
         data_type: BOOLEAN
         description: |
-          Manager status after a join or update; null for a leave. A null source value remains unknown.
+          Whether the member manages the team at capture time. A null source value remains unknown.
       - name: snapshot_date
         data_type: DATE
         description: |
