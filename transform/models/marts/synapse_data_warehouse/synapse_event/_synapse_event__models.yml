@@ -162,10 +162,12 @@ models:
 
   - name: accessrequirement_event
     description: |-
-      Historical revisions of Synapse access requirements. One row represents a revision,
-      uniquely identified by `access_requirement_id` and `access_requirement_version`.
-      The history includes available revisions of requirements still present in Synapse.
-      `modified_on` records when the revision was created. Deletion events are unavailable.
+      Historical revisions of Synapse access requirements present in the current RDS snapshot.
+      One row represents a revision, uniquely identified by `access_requirement_id` and
+      `access_requirement_version`. `modified_on` records when the revision was created,
+      whereas `created_on` records when the first revision of the access requirement was created.
+      Deletion events are unavailable, and deleted access requirements and their revisions are
+      removed from this table automatically.
     constraints:
       - type: primary_key
         columns: [access_requirement_id, access_requirement_version]
@@ -185,15 +187,17 @@ models:
           - not_null
       - name: access_requirement_name
         description: >-
-          Name recorded for this access requirement revision. If the current revision has no
-          recorded name, it uses the current access requirement's name. Returns NULL when no
-          name is available. An empty string or the requirement ID in the fallback name is treated
-          as missing.
+          Name recorded for this access requirement revision. If that name is NULL and this
+          is the current revision, the model uses the name from the base access requirement
+          record. The fallback returns NULL if the base name is NULL, empty, or equal to the
+          access requirement ID. Earlier revisions use only their recorded name.
         data_type: VARCHAR
       - name: access_requirement_type
         description: >-
-          The unqualified class name identifying the access requirement type at this revision, such
-          as ManagedACTAccessRequirement.
+          The unqualified class name identifying the access requirement type, such
+          as ManagedACTAccessRequirement. Access requirement types can change 
+          between revisions in certain cases: for example, an ACTAccessRequirement can
+          be changed to a ManagedACTAccessRequirement.
         data_type: VARCHAR
       - name: created_by
         description: >-
@@ -214,7 +218,8 @@ models:
       - name: is_two_fa_required
         description: >-
           If true, accessors must use two-factor authentication to satisfy this access requirement
-          revision.
+          revision. This is primarily a vestigial property, since two-factor authentication is
+          required Synapse-wide.
         data_type: BOOLEAN
       - name: is_certified_user_required
         description: >-
