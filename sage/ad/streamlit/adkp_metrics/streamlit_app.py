@@ -2023,19 +2023,35 @@ def cell_14_1():
 
 def query_14_2() -> str:
     sql_query = rf"""
--- data usage within the date window from all buckets provisioned by the synapse-service-ad-data-curation-01 service account in the STRIDES service catalog
+-- data usage within the date window from the STRIDES and AWS Open Data buckets.
+-- Filters by bucket, not project, so downloads of files in these buckets from other
+-- projects are included.
 
 with bucket_info as (
-    select 
+    select
         id as file_handle_id,
         bucket,
         content_size
     from synapse_data_warehouse.synapse.file_latest
-    where bucket in ('ad-knowledge-portal-large', 
-                    'ad-knowledge-portal-main', 
-                    'diverse-cohorts', 
-                    'exceptional-longevity', 
-                    'scientific-wellness')
+    where bucket in (
+        -- STRIDES
+        'ad-knowledge-portal-large',
+        'ad-knowledge-portal-main',
+        'diverse-cohorts',
+        'ecmonsen-emorypipeline-lambda-055273631518-us-east-1',
+        'exceptional-longevity',
+        'fungen-data',
+        'model-ad-rna-project-tower-bucket',
+        'scientific-wellness',
+        -- AWS Open Data
+        'amp-ad-diverse-cohorts.opendata.sagebase.org',
+        'mit-rosmap.opendata.sagebase.org',
+        'mssm-psych-ad.opendata.sagebase.org',
+        'rosmap.opendata.sagebase.org',
+        'sea-ad.opendata.sagebase.org',
+        'sea-ad-iac.opendata.sagebase.org',
+        'wgs-harmonization.opendata.sagebase.org'
+    )
 ),
 dedup_last_month_downloads as (
     select
@@ -2080,7 +2096,7 @@ def cell_14_2():
             vertical_alignment="center",
         ):
             with st.container(height=80, border=False, vertical_alignment="center"):
-                st.markdown(f"### STRIDES bucket downloads per {input_datebucket.lower()}")
+                st.markdown(f"### STRIDES and AWS Open Data bucket downloads per {input_datebucket.lower()}")
             if st.button(
                 ":material/refresh:",
                 type="tertiary",
