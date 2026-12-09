@@ -51,10 +51,41 @@ AGGREGATE_PERIODS = {
 # Earliest record in objectdownload_event for the ADKP project
 DEFAULT_WINDOW_START = dt.date(2022, 1, 1)
 
+# S3 buckets holding ADKP files, grouped by the program paying for storage
+STRIDES_BUCKETS = [
+    "ad-knowledge-portal-large",
+    "ad-knowledge-portal-main",
+    "diverse-cohorts",
+    "ecmonsen-emorypipeline-lambda-055273631518-us-east-1",
+    "exceptional-longevity",
+    "fungen-data",
+    "model-ad-rna-project-tower-bucket",
+    "scientific-wellness",
+]
+AWS_OD_BUCKETS = [
+    "amp-ad-diverse-cohorts.opendata.sagebase.org",
+    "mit-rosmap.opendata.sagebase.org",
+    "mssm-psych-ad.opendata.sagebase.org",
+    "rosmap.opendata.sagebase.org",
+    "sea-ad.opendata.sagebase.org",
+    "sea-ad-iac.opendata.sagebase.org",
+    "wgs-harmonization.opendata.sagebase.org",
+]
+
 # Parameter input widgets arranged in a row
 (param_col_1,) = st.columns(1)
 
 with param_col_1:
+    st.markdown("**Scope**")
+    st.markdown(
+        "Results cover every file in the AD Knowledge Portal project (syn2580853), "
+        "whichever bucket it is stored in: STRIDES, AWS Open Data, or Synapse storage. "
+        'The one exception is the "STRIDES and AWS Open Data bucket downloads" chart, '
+        "which filters by bucket rather than project, so it also counts downloads of "
+        "those files from other projects. Downloads made directly from AWS Open Data "
+        "buckets, outside of Synapse, are not recorded."
+    )
+
     # Widgets in a form only take effect when the form is submitted, so the charts
     # don't re-query on every change
     with st.form("params_form", border=False):
@@ -64,7 +95,9 @@ with param_col_1:
             "All charts and metrics are filtered by a date window. The date window "
             "restricts results to the period between the start and end dates. "
             "Start dates are rounded down and end dates rounded up in charts which "
-            "bucket their data by the date bucket."
+            "bucket their data by the date bucket. Storage volume panels count "
+            "every file in the portal as of the end date, including files uploaded "
+            "before the start date."
         )
         input_datewindow = st.date_input(
             "Date window",
@@ -118,14 +151,25 @@ def bucket_end(d: dt.date, bucket: str) -> dt.date:
     return next_start - dt.timedelta(days=1)
 
 
+def window_end_filter_sql(column: str) -> str:
+    # Through the end of the period containing the end date
+    return (
+        f"{column} < dateadd('{input_datebucket}', 1, "
+        f"date_trunc('{input_datebucket}', '{window_end}'::date))"
+    )
+
+
 def window_filter_sql(column: str) -> str:
     # Keeps whole date-bucket periods: from the period containing the start date
     # through the period containing the end date
     return (
         f"{column} >= date_trunc('{input_datebucket}', '{window_start}'::date) "
-        f"and {column} < dateadd('{input_datebucket}', 1, "
-        f"date_trunc('{input_datebucket}', '{window_end}'::date))"
+        f"and {window_end_filter_sql(column)}"
     )
+
+
+def sql_in_list(values: list[str]) -> str:
+    return ", ".join("'" + value.replace("'", "''") + "'" for value in values)
 
 
 st.markdown("---")
@@ -189,7 +233,7 @@ def query_1_2() -> str:
         on file_latest.id = node_latest.file_handle_id
     where
         node_latest.project_id = 2580853
-        and {window_filter_sql('node_latest.created_on')}  """
+        and {window_end_filter_sql('node_latest.created_on')}  """
 
     return sql_query
 
@@ -235,6 +279,68 @@ def cell_1_2():
             st.error(f"Error: {str(e)}")
 
 
+def query_storage_location() -> str:
+    # Breaks the Portal Summary totals down by the bucket each file is stored in
+    sql_query = f"""
+select
+    case
+        when file_latest.bucket in ({sql_in_list(STRIDES_BUCKETS)}) then 'STRIDES'
+        when file_latest.bucket in ({sql_in_list(AWS_OD_BUCKETS)}) then 'AWS Open Data'
+        when file_latest.bucket = 'proddata.sagebase.org' then 'Synapse storage'
+        -- Externally linked files have no bucket and no recorded size
+        when file_latest.bucket is null then 'External link'
+        else 'Other'
+    end as storage_location,
+    count(distinct file_latest.id) as total_files,
+    round(sum(file_latest.content_size) / power(2, 40), 2) as total_size_in_tb
+from
+    synapse_data_warehouse.synapse.file_latest
+join
+    synapse_data_warehouse.synapse.node_latest
+    on file_latest.id = node_latest.file_handle_id
+where
+    node_latest.project_id = 2580853
+    and {window_end_filter_sql('node_latest.created_on')}
+group by
+    storage_location
+order by
+    total_size_in_tb desc nulls last;  """
+
+    return sql_query
+
+
+execute_query(query_storage_location())
+
+
+@st.fragment
+def cell_storage_location():
+    with st.container(border=True):
+        with st.container(
+            horizontal=True,
+            horizontal_alignment="distribute",
+            vertical_alignment="center",
+        ):
+            with st.container(height=80, border=False, vertical_alignment="center"):
+                st.markdown("### Portal Summary - volume by storage location")
+            if st.button(
+                ":material/refresh:",
+                type="tertiary",
+                key="refresh_button_cell_storage_location",
+                help="Refresh portal_summary_-_volume_by_storage_location data",
+            ):
+                execute_query.clear(query_storage_location())
+
+        try:
+            with st.spinner("Executing query", show_time=True):
+                df = session.create_async_job(
+                    execute_query(query_storage_location())
+                ).result("pandas")
+
+            render_dataframe(df)
+        except Exception as e:
+            st.error(f"Error: {str(e)}")
+
+
 def query_1_3() -> str:
     sql_query = rf"""
 
@@ -250,7 +356,7 @@ join
     on file_latest.id = node_latest.file_handle_id
 where
     node_latest.project_id = 2580853
-    and {window_filter_sql('node_latest.created_on')}
+    and {window_end_filter_sql('node_latest.created_on')}
 group by
     datatype  """
 
@@ -646,10 +752,6 @@ order by
     sum(agg.download_event_count) desc, datatype_node.datatype;  """
 
     return sql_query
-
-
-def sql_in_list(studies: list[str]) -> str:
-    return ", ".join("'" + study.replace("'", "''") + "'" for study in studies)
 
 
 def query_study_downloads() -> str:
@@ -1715,7 +1817,7 @@ from synapse_data_warehouse.synapse.node_latest nl
 left join file_size as fs
     on nl.file_handle_id = fs.file_handle_id, lateral split_to_table(annotations:annotations:consortium:value::VARCHAR, ',') spl
 where project_id = '2580853' and node_type = 'file' and is_public = 'true' and consortium != 'ROSMAP'
-    and {window_filter_sql('nl.created_on')}
+    and {window_end_filter_sql('nl.created_on')}
 group by consortium
 order by number_files desc;  """
 
@@ -1779,8 +1881,8 @@ from synapse_data_warehouse.synapse.node_latest nl
 left join file_size as fs
     on nl.file_handle_id = fs.file_handle_id,
 where project_id = '2580853' 
-    and node_type = 'file' 
-    and {window_filter_sql('nl.created_on')}
+    and node_type = 'file'
+    and {window_end_filter_sql('nl.created_on')}
     and is_public = 'true'
     and annotations:annotations:species:value[0] = 'Human'
     and organ is not null
@@ -2033,25 +2135,7 @@ with bucket_info as (
         bucket,
         content_size
     from synapse_data_warehouse.synapse.file_latest
-    where bucket in (
-        -- STRIDES
-        'ad-knowledge-portal-large',
-        'ad-knowledge-portal-main',
-        'diverse-cohorts',
-        'ecmonsen-emorypipeline-lambda-055273631518-us-east-1',
-        'exceptional-longevity',
-        'fungen-data',
-        'model-ad-rna-project-tower-bucket',
-        'scientific-wellness',
-        -- AWS Open Data
-        'amp-ad-diverse-cohorts.opendata.sagebase.org',
-        'mit-rosmap.opendata.sagebase.org',
-        'mssm-psych-ad.opendata.sagebase.org',
-        'rosmap.opendata.sagebase.org',
-        'sea-ad.opendata.sagebase.org',
-        'sea-ad-iac.opendata.sagebase.org',
-        'wgs-harmonization.opendata.sagebase.org'
-    )
+    where bucket in ({sql_in_list(STRIDES_BUCKETS + AWS_OD_BUCKETS)})
 ),
 dedup_last_month_downloads as (
     select
@@ -2584,7 +2668,10 @@ def render_cells(cells, num_columns: int) -> None:
 # Layout: cells grouped by category, one expander each
 with st.expander("Overview", expanded=True):
     render_cells(
-        [cell_date_window, cell_1_2, cell_1_3, cell_4_1, cell_4_2, cell_12_2, cell_15_2],
+        [
+            cell_date_window, cell_1_2, cell_storage_location, cell_1_3, cell_4_1, cell_4_2,
+            cell_12_2, cell_15_2,
+        ],
         num_columns=2,
     )
 
