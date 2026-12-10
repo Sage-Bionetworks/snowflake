@@ -204,7 +204,7 @@ models:
       - name: access_requirement_type
         description: >-
           The unqualified class name identifying the access requirement type, such
-          as ManagedACTAccessRequirement. Access requirement types can change 
+          as ManagedACTAccessRequirement. Access requirement types can change
           between revisions in certain cases: for example, an ACTAccessRequirement can
           be changed to a ManagedACTAccessRequirement.
         data_type: VARCHAR
