@@ -1,0 +1,82 @@
+version: 2
+
+unit_tests:
+  - name: accessrequirement_latest_uses_designated_current_revision
+    description: Checks current-revision selection, base-record naming, and legacy column mappings.
+    model: accessrequirement_latest
+    given:
+      - input: ref('stg_synapse__access_requirement')
+        format: sql
+        rows: |
+          select
+              column1::number as access_requirement_id,
+              column2::varchar as access_requirement_name,
+              column3::number as access_requirement_current_version
+          from values
+              (100, 'Base name', 2),
+              (200, 'Missing current revision', 2)
+      - input: ref('int_synapse_access_requirement')
+        format: sql
+        rows: |
+          select
+              column1::number as access_requirement_id,
+              column2::number as access_requirement_version,
+              'Revision name'::varchar as access_requirement_name,
+              'TermsOfUseAccessRequirement'::varchar as access_requirement_type,
+              column3::varchar as terms_of_use,
+              array_construct(object_construct('id', 'syn123', 'type', 'ENTITY')) as subject_ids,
+              null::varchar as description,
+              null::number as created_by,
+              null::number as modified_by,
+              null::timestamp_ntz as created_on,
+              null::timestamp_ntz as modified_on,
+              'DOWNLOAD'::varchar as access_requirement_access_type,
+              null::boolean as subjects_defined_by_annotations,
+              null::boolean as is_certified_user_required,
+              null::boolean as is_validated_profile_required,
+              null::boolean as is_duc_required,
+              null::boolean as is_irb_approval_required,
+              null::boolean as are_other_attachments_required,
+              null::boolean as is_idu_public,
+              null::boolean as is_idu_required,
+              null::boolean as is_two_fa_required,
+              null::number as duc_template_file_handle_id,
+              null::number as expiration_period,
+              null::varchar as act_contact_info,
+              null::boolean as open_jira_issue,
+              null::varchar as jira_key
+          from values
+              (100, 1, 'Earlier terms'),
+              (100, 2, 'Current terms'),
+              (100, 3, 'Later terms'),
+              (200, 1, 'Superseded terms')
+    expect:
+      format: sql
+      rows: |
+        select
+            100::number as id,
+            2::number as version_number,
+            'Base name'::varchar as name,
+            'org.sagebionetworks.repo.model.TermsOfUseAccessRequirement'::varchar as concrete_type,
+            array_construct(object_construct('id', 'syn123', 'type', 'ENTITY')) as subjects_ids,
+            'Current terms'::varchar as terms_of_user,
+            null::varchar as description,
+            null::number as created_by,
+            null::number as modified_by,
+            null::timestamp_ntz as created_on,
+            null::timestamp_ntz as modified_on,
+            'DOWNLOAD'::varchar as access_type,
+            null::boolean as subjects_defined_by_annotations,
+            null::boolean as is_certified_user_required,
+            null::boolean as is_validated_profile_required,
+            null::boolean as is_duc_required,
+            null::boolean as is_irb_approval_required,
+            null::boolean as are_other_attachments_required,
+            null::boolean as is_idu_public,
+            null::boolean as is_idu_required,
+            null::boolean as is_two_fa_required,
+            null::number as duc_template_file_handle_id,
+            null::number as expiration_period,
+            null::varchar as act_contact_info,
+            null::boolean as open_jira_issue,
+            null::varchar as jira_key
