@@ -67,6 +67,11 @@ models:
     - type: primary_key
       columns:
       - id
+    - type: foreign_key
+      columns: [id, version_number]
+      to: ref('int_synapse_access_requirement')
+      to_columns: [access_requirement_id, access_requirement_version]
+      warn_unenforced: false
     columns:
     - name: id
       description: >-
@@ -81,10 +86,15 @@ models:
       description: >-
         Revision number currently in effect.
       data_type: NUMBER
+      constraints:
+      - type: not_null
     - name: name
       description: >-
         Current name of the access requirement.
       data_type: VARCHAR
+      constraints:
+      - type: not_null
+      - type: unique
     - name: description
       description: >-
         Description of the current revision.
@@ -93,18 +103,26 @@ models:
       description: >-
         Synapse user ID of the requirement creator.
       data_type: NUMBER
+      constraints:
+      - type: not_null
     - name: modified_by
       description: >-
         Synapse user ID of the person who modified the current revision.
       data_type: NUMBER
+      constraints:
+      - type: not_null
     - name: created_on
       description: >-
         Time the requirement was created, in UTC.
       data_type: TIMESTAMP_NTZ
+      constraints:
+      - type: not_null
     - name: modified_on
       description: >-
         Time the current revision was modified, in UTC.
       data_type: TIMESTAMP_NTZ
+      constraints:
+      - type: not_null
     - name: access_type
       description: >-
         Kind of access governed by the requirement, such as DOWNLOAD for entities or PARTICIPATE for teams.

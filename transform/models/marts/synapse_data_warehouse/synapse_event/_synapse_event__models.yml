@@ -171,11 +171,18 @@ models:
     constraints:
       - type: primary_key
         columns: [access_requirement_id, access_requirement_version]
+      - type: foreign_key
+        columns: [access_requirement_id, access_requirement_version]
+        to: ref('int_synapse_access_requirement')
+        to_columns: [access_requirement_id, access_requirement_version]
+        warn_unenforced: false
     columns:
       - name: access_requirement_id
         description: >-
           PRIMARY KEY (Composite). The unique identifier of the access requirement.
         data_type: NUMBER
+        constraints:
+          - type: not_null
         data_tests:
           - not_null
       - name: access_requirement_version
@@ -183,6 +190,8 @@ models:
           PRIMARY KEY (Composite). The revision number of the access requirement. Revision numbers
           begin at 0.
         data_type: NUMBER
+        constraints:
+          - type: not_null
         data_tests:
           - not_null
       - name: access_requirement_name
@@ -203,18 +212,26 @@ models:
         description: >-
           The unique identifier of the user who initially created the access requirement.
         data_type: NUMBER
+        constraints:
+          - type: not_null
       - name: created_on
         description: >-
           The UTC timestamp when the access requirement was initially created.
         data_type: TIMESTAMP_NTZ
+        constraints:
+          - type: not_null
       - name: modified_by
         description: >-
           The unique identifier of the user who created this access requirement revision.
         data_type: NUMBER
+        constraints:
+          - type: not_null
       - name: modified_on
         description: >-
           The UTC timestamp when this access requirement revision was created.
         data_type: TIMESTAMP_NTZ
+        constraints:
+          - type: not_null
       - name: is_two_fa_required
         description: >-
           If true, accessors must use two-factor authentication to satisfy this access requirement
