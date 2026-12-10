@@ -161,7 +161,7 @@ models:
           - type: not_null
 
   - name: accessrequirement_event
-    description: |-
+    description: >-
       Historical revisions of Synapse access requirements present in the current RDS snapshot.
       One row represents a revision, uniquely identified by `access_requirement_id` and
       `access_requirement_version`. `modified_on` records when the revision was created,

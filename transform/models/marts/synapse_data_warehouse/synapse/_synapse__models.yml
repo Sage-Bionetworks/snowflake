@@ -58,7 +58,7 @@ models:
         description: "Intended data use statement decoded from UTF-8 binary into text"
         data_type: VARCHAR
   - name: accessrequirement_latest
-    description: |-
+    description: >-
       Current Synapse access requirements and the rules users must meet to gain access.
       There is one row per access requirement, uniquely identified by `id`.
       Each row describes the revision currently in effect. A requirement is included
