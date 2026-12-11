@@ -1605,14 +1605,26 @@ def cell_7_2():
 
 def query_8_2() -> str:
     sql_query = rf"""
+with users as (
+    -- Sage staff are identified by email domain
+    select
+        id as user_id,
+        email ilike '%@sagebase.org' or email ilike '%@sagebionetworks.org' as is_sage_internal
+    from
+        synapse_data_warehouse.synapse.userprofile_latest
+)
 select
-    date_trunc('{input_datebucket}', record_date) as bucket_start,
-    count(distinct iff(sage_internal = 'TRUE', user_id, null)) as internal_users,
-    count(distinct iff(sage_internal = 'FALSE', user_id, null)) as external_users
+    date_trunc('{input_datebucket}', objectdownload_event.record_date) as bucket_start,
+    count(distinct iff(users.is_sage_internal, objectdownload_event.user_id, null)) as internal_users,
+    count(distinct iff(not users.is_sage_internal, objectdownload_event.user_id, null)) as external_users
 from
-    sage.ad.user_frequency
+    synapse_data_warehouse.synapse_event.objectdownload_event
+left join
+    users
+    on objectdownload_event.user_id = users.user_id
 where
-    {window_filter_sql('record_date')}
+    objectdownload_event.project_id = 2580853
+    and {window_filter_sql('objectdownload_event.record_date')}
 group by
     bucket_start
 order by
@@ -2505,11 +2517,11 @@ def cell_17_2():
 
 
 def query_17_3() -> str:
-    # Pooled average over the window (total review days / total reviews). Reviews
+    # Pooled average over the window (total review weekdays / total reviews). Reviews
     # are those completed in each period, regardless of when they were submitted
     sql_query = f"""
 select
-    round(sum(sum_days_to_review) / nullif(sum(reviewed_count), 0), 2) as average_days_to_review
+    round(sum(sum_weekdays_to_review) / nullif(sum(reviewed_count), 0), 2) as average_weekdays_to_review
 from
     synapse_data_warehouse.synapse_aggregate.data_access_submission_aggregate
 where
@@ -2532,12 +2544,12 @@ def cell_17_3():
             vertical_alignment="center",
         ):
             with st.container(height=80, border=False, vertical_alignment="center"):
-                st.markdown("### Average days to review")
+                st.markdown("### Average weekdays to review")
             if st.button(
                 ":material/refresh:",
                 type="tertiary",
                 key="refresh_button_cell_17_3",
-                help="Refresh average_days_to_review data",
+                help="Refresh average_weekdays_to_review data",
             ):
                 execute_query.clear(query_17_3())
 
@@ -2613,12 +2625,12 @@ def cell_17_5() -> None:
 
 
 def query_17_6() -> str:
-    # Per-period average days to review for reviews completed in that period; NULL
+    # Per-period average weekdays to review for reviews completed in that period; NULL
     # (a gap in the line) for periods with no reviews
     sql_query = f"""
 select
     agg_period_start as BUCKET_START,
-    round(sum_days_to_review / nullif(reviewed_count, 0), 2) as AVERAGE_DAYS_TO_REVIEW
+    round(sum_weekdays_to_review / nullif(reviewed_count, 0), 2) as AVERAGE_WEEKDAYS_TO_REVIEW
 from
     synapse_data_warehouse.synapse_aggregate.data_access_submission_aggregate
 where
@@ -2636,10 +2648,10 @@ execute_query(query_17_6())
 
 def cell_17_6() -> None:
     downloads_over_time_cell(
-        "average_days_to_review",
+        "average_weekdays_to_review",
         query_17_6,
-        "AVERAGE_DAYS_TO_REVIEW",
-        "Average days to review",
+        "AVERAGE_WEEKDAYS_TO_REVIEW",
+        "Average weekdays to review",
     )
 
 
