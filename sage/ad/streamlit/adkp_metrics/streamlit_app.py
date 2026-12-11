@@ -51,26 +51,8 @@ AGGREGATE_PERIODS = {
 # Earliest record in objectdownload_event for the ADKP project
 DEFAULT_WINDOW_START = dt.date(2022, 1, 1)
 
-# S3 buckets holding ADKP files, grouped by the program paying for storage
-STRIDES_BUCKETS = [
-    "ad-knowledge-portal-large",
-    "ad-knowledge-portal-main",
-    "diverse-cohorts",
-    "ecmonsen-emorypipeline-lambda-055273631518-us-east-1",
-    "exceptional-longevity",
-    "fungen-data",
-    "model-ad-rna-project-tower-bucket",
-    "scientific-wellness",
-]
-AWS_OD_BUCKETS = [
-    "amp-ad-diverse-cohorts.opendata.sagebase.org",
-    "mit-rosmap.opendata.sagebase.org",
-    "mssm-psych-ad.opendata.sagebase.org",
-    "rosmap.opendata.sagebase.org",
-    "sea-ad.opendata.sagebase.org",
-    "sea-ad-iac.opendata.sagebase.org",
-    "wgs-harmonization.opendata.sagebase.org",
-]
+# Creation date of the ADKP project (syn2580853), where storage panels' windows start
+PROJECT_CREATED_ON = dt.date(2014, 8, 7)
 
 # Parameter input widgets arranged in a row
 (param_col_1,) = st.columns(1)
@@ -79,11 +61,11 @@ with param_col_1:
     st.markdown("**Scope**")
     st.markdown(
         "Results cover every file in the AD Knowledge Portal project (syn2580853), "
-        "whichever bucket it is stored in: STRIDES, AWS Open Data, or Synapse storage. "
-        'The one exception is the "STRIDES and AWS Open Data bucket downloads" chart, '
-        "which filters by bucket rather than project, so it also counts downloads of "
-        "those files from other projects. Downloads made directly from AWS Open Data "
-        "buckets, outside of Synapse, are not recorded."
+        "whichever bucket it is stored in. AWS Open Data buckets are the "
+        "`*.opendata.sagebase.org` buckets, and STRIDES buckets are every other bucket "
+        "except Synapse storage (`proddata.sagebase.org`) and "
+        "`amp-emory-bucket-synapseencryptedexternalbucket-7o2yzgr3t8q0`. Each Downloads "
+        "and Uploads panel notes which buckets it covers."
     )
 
     # Widgets in a form only take effect when the form is submitted, so the charts
@@ -95,9 +77,16 @@ with param_col_1:
             "All charts and metrics are filtered by a date window. The date window "
             "restricts results to the period between the start and end dates. "
             "Start dates are rounded down and end dates rounded up in charts which "
-            "bucket their data by the date bucket. Storage volume panels count "
-            "every file in the portal as of the end date, including files uploaded "
-            "before the start date."
+            "bucket their data by the date bucket."
+        )
+        st.markdown(
+            "Overview panels, plus Contributed Data per Consortium under Uploads, always "
+            "start from when the AD Knowledge Portal project was created "
+            f"({PROJECT_CREATED_ON}), so the start date "
+            "doesn't affect them. Changing the end date limits them to files created "
+            "up to that date, based on what is in Synapse today. Files that have since "
+            "been deleted or moved out of the project aren't counted, so an earlier end "
+            "date isn't a snapshot of the portal at that time."
         )
         input_datewindow = st.date_input(
             "Date window",
@@ -159,6 +148,16 @@ def window_end_filter_sql(column: str) -> str:
     )
 
 
+def render_project_window_caption() -> None:
+    # For panels pinned to project creation. They filter only by the end date
+    # (window_end_filter_sql); the SQL doesn't filter on project creation because
+    # files moved in from other projects can predate it.
+    st.caption(
+        f"Date window: {PROJECT_CREATED_ON} (project created) to "
+        f"{bucket_end(window_end, input_datebucket)}"
+    )
+
+
 def window_filter_sql(column: str) -> str:
     # Keeps whole date-bucket periods: from the period containing the start date
     # through the period containing the end date
@@ -170,6 +169,34 @@ def window_filter_sql(column: str) -> str:
 
 def sql_in_list(values: list[str]) -> str:
     return ", ".join("'" + value.replace("'", "''") + "'" for value in values)
+
+
+def aws_od_bucket_sql(column: str) -> str:
+    return f"{column} like '%.opendata.sagebase.org'"
+
+
+def strides_bucket_sql(column: str) -> str:
+    # Only valid for ADKP project files: every bucket is a STRIDES bucket except
+    # AWS Open Data and the buckets below. Externally linked files have no bucket,
+    # so they match no condition.
+    non_strides = [
+        "proddata.sagebase.org",  # Synapse storage
+        "amp-emory-bucket-synapseencryptedexternalbucket-7o2yzgr3t8q0",
+    ]
+    return (
+        f"{column} not in ({sql_in_list(non_strides)}) "
+        f"and not ({aws_od_bucket_sql(column)})"
+    )
+
+
+ALL_BUCKETS_NOTE = "Buckets: all, including STRIDES, AWS Open Data, and Synapse storage"
+STRIDES_BUCKETS_NOTE = "Buckets: STRIDES only"
+AWS_OD_BUCKETS_NOTE = "Buckets: AWS Open Data only (`*.opendata.sagebase.org`)"
+
+
+def render_bucket_note(note: str) -> None:
+    # Says which storage buckets a panel's files can come from
+    st.caption(note)
 
 
 st.markdown("---")
@@ -258,6 +285,7 @@ def cell_1_2():
                 help="Refresh portal_summary_-_files,_volume,_storage_cost data",
             ):
                 execute_query.clear(query_1_2())
+        render_project_window_caption()
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -284,8 +312,8 @@ def query_storage_location() -> str:
     sql_query = f"""
 select
     case
-        when file_latest.bucket in ({sql_in_list(STRIDES_BUCKETS)}) then 'STRIDES'
-        when file_latest.bucket in ({sql_in_list(AWS_OD_BUCKETS)}) then 'AWS Open Data'
+        when {strides_bucket_sql('file_latest.bucket')} then 'STRIDES'
+        when {aws_od_bucket_sql('file_latest.bucket')} then 'AWS Open Data'
         when file_latest.bucket = 'proddata.sagebase.org' then 'Synapse storage'
         -- Externally linked files have no bucket and no recorded size
         when file_latest.bucket is null then 'External link'
@@ -329,6 +357,7 @@ def cell_storage_location():
                 help="Refresh portal_summary_-_volume_by_storage_location data",
             ):
                 execute_query.clear(query_storage_location())
+        render_project_window_caption()
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -383,6 +412,7 @@ def cell_1_3():
                 help="Refresh portal_summary_-_data_type_distribution data",
             ):
                 execute_query.clear(query_1_3())
+        render_project_window_caption()
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -454,6 +484,7 @@ def cell_2_1():
                 help="Refresh all_time_downloads data",
             ):
                 execute_query.clear(query_2_1())
+        render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -534,6 +565,7 @@ def cell_2_2():
                 help="Refresh all_time_downloads_(non-sagers) data",
             ):
                 execute_query.clear(query_2_2())
+        render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -612,6 +644,8 @@ def downloads_over_time_cell(
     title: str,
     color: str | None = None,
     title_suffix: str = "",
+    requires_studies: bool = False,
+    bucket_note: str | None = None,
 ) -> None:
     with st.container(border=True):
         with st.container(
@@ -626,11 +660,13 @@ def downloads_over_time_cell(
                 type="tertiary",
                 key=f"refresh_button_{key}",
                 help=f"Refresh {key} data",
-            ) and (color is None or input_studies):
+            ) and (not requires_studies or input_studies):
                 execute_query.clear(query_fn())
+        if bucket_note:
+            render_bucket_note(bucket_note)
 
         try:
-            if color is not None and not input_studies:
+            if requires_studies and not input_studies:
                 st.info("Select at least one study.")
                 return
 
@@ -665,12 +701,17 @@ def cell_downloads_count() -> None:
         query_downloads_aggregate,
         "NUMBER_OF_DOWNLOADS",
         "Number of downloads",
+        bucket_note=ALL_BUCKETS_NOTE,
     )
 
 
 def cell_downloads_users() -> None:
     downloads_over_time_cell(
-        "downloads_users", query_downloads_aggregate, "UNIQUE_USERS", "Unique users"
+        "downloads_users",
+        query_downloads_aggregate,
+        "UNIQUE_USERS",
+        "Unique users",
+        bucket_note=ALL_BUCKETS_NOTE,
     )
 
 
@@ -680,6 +721,7 @@ def cell_downloads_volume() -> None:
         query_downloads_volume,
         "TB_DOWNLOADED",
         "Data volume downloaded (TB)",
+        bucket_note=ALL_BUCKETS_NOTE,
     )
 
 
@@ -804,7 +846,9 @@ def cell_study_downloads_count() -> None:
         "NUMBER_OF_DOWNLOADS",
         "Number of downloads by study,",
         color="STUDY",
+        requires_studies=True,
         title_suffix=" (non-Sagers)",
+        bucket_note=ALL_BUCKETS_NOTE,
     )
 
 
@@ -815,7 +859,9 @@ def cell_study_downloads_users() -> None:
         "UNIQUE_USERS",
         "Unique users by study,",
         color="STUDY",
+        requires_studies=True,
         title_suffix=" (non-Sagers)",
+        bucket_note=ALL_BUCKETS_NOTE,
     )
 
 
@@ -826,7 +872,9 @@ def cell_study_downloads_volume() -> None:
         "TB_DOWNLOADED",
         "Data volume downloaded (TB) by study,",
         color="STUDY",
+        requires_studies=True,
         title_suffix=" (non-Sagers)",
+        bucket_note=ALL_BUCKETS_NOTE,
     )
 
 
@@ -842,7 +890,7 @@ with individuals as (
         project_id in (
             2580853
         )
-        and {window_filter_sql('created_on')}
+        and {window_end_filter_sql('created_on')}
 )
 select
     case 
@@ -880,6 +928,7 @@ def cell_4_1():
                 help="Refresh unique_individuals_from_annotations data",
             ):
                 execute_query.clear(query_4_1())
+        render_project_window_caption()
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -913,7 +962,7 @@ with specimens as (
         project_id in (
             2580853
         )
-        and {window_filter_sql('created_on')}
+        and {window_end_filter_sql('created_on')}
 )
 select
     case 
@@ -953,6 +1002,7 @@ def cell_4_2():
                 help="Refresh unique_specimens_from_annotations data",
             ):
                 execute_query.clear(query_4_2())
+        render_project_window_caption()
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -1077,6 +1127,7 @@ def cell_6_1():
                 help="Refresh total_downloads_by_datatype_(non-sagers) data",
             ):
                 execute_query.clear(query_6_1())
+        render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -1230,6 +1281,7 @@ def cell_6_2():
                 help="Refresh unique_users_downloading_by_datatype_(non-sagers) data",
             ):
                 execute_query.clear(query_6_2())
+        render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -1387,6 +1439,7 @@ def cell_7_1():
                 help="Refresh mean_downloads_per_file_by_datatype_(non-sagers) data",
             ):
                 execute_query.clear(query_7_1())
+        render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -1537,6 +1590,7 @@ def cell_7_2():
                 help="Refresh volume_downloaded_(tb)_by_data_type_(non-sagers) data",
             ):
                 execute_query.clear(query_7_2())
+        render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -1743,6 +1797,7 @@ def cell_10_1():
                 help="Refresh cumulative_upload_volume_(tb)_by_data_type data",
             ):
                 execute_query.clear(query_10_1())
+        render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -1856,6 +1911,8 @@ def cell_12_1():
                 help="Refresh contributed_data_per_consortium data",
             ):
                 execute_query.clear(query_12_1())
+        render_project_window_caption()
+        render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -1925,6 +1982,7 @@ def cell_12_2():
                 help="Refresh human_data_volume_by_organ data",
             ):
                 execute_query.clear(query_12_2())
+        render_project_window_caption()
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -2009,6 +2067,7 @@ def cell_13_1():
                 help="Refresh average_monthly_downloads,_users,_and_volume_(tb) data",
             ):
                 execute_query.clear(query_13_1())
+        render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -2114,6 +2173,7 @@ def cell_14_1():
                 help="Refresh gene_expression_downloads_by_file_format_and_data_subtype_(non-sagers) data",
             ):
                 execute_query.clear(query_14_1())
+        render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -2135,114 +2195,80 @@ def cell_14_1():
             st.error(f"Error: {str(e)}")
 
 
-def query_14_2() -> str:
-    sql_query = rf"""
--- data usage within the date window from the STRIDES and AWS Open Data buckets.
--- Filters by bucket, not project, so downloads of files in these buckets from other
--- projects are included.
-
+def query_bucket_downloads(bucket_condition: str, total_label: str) -> str:
+    # Downloads of ADKP project files per bucket, plus a total line, for buckets
+    # matching bucket_condition
+    sql_query = f"""
 with bucket_info as (
     select
         id as file_handle_id,
         bucket,
         content_size
     from synapse_data_warehouse.synapse.file_latest
-    where bucket in ({sql_in_list(STRIDES_BUCKETS + AWS_OD_BUCKETS)})
+    where {bucket_condition}
 ),
-dedup_last_month_downloads as (
+downloads as (
     select
-        user_id, record_date, file_handle_id, 
+        user_id, record_date, file_handle_id
     from
         synapse_data_warehouse.synapse_event.objectdownload_event
-    where {window_filter_sql('record_date')}
+    where
+        project_id = 2580853
+        and {window_filter_sql('record_date')}
 )
 select
     date_trunc('{input_datebucket}', dl.record_date) as bucket_start,
-    case 
-        when grouping(bucket) = 1 then 'Total All Buckets'
+    case
+        when grouping(bucket) = 1 then '{total_label}'
         else bucket
-    end bucket,
-    count(distinct dl.user_id, dl.record_date, dl.file_handle_id) AS number_of_downloads,
+    end as bucket,
+    count(distinct dl.user_id, dl.record_date, dl.file_handle_id) as number_of_downloads,
     count(distinct dl.user_id) as number_of_unique_users,
-    sum(b.content_size)/power(2,30) as download_volume_gb
+    sum(b.content_size) / power(2, 30) as download_volume_gb
 from bucket_info b
-inner join dedup_last_month_downloads dl
+inner join downloads dl
     on b.file_handle_id = dl.file_handle_id
-group by 
-    bucket_start, 
+group by
+    bucket_start,
     rollup(bucket)
-order by 
-    bucket_start
-;
-
-  """
+order by
+    bucket_start;  """
 
     return sql_query
 
 
-execute_query(query_14_2())
+def query_strides_downloads() -> str:
+    return query_bucket_downloads(strides_bucket_sql("bucket"), "All STRIDES buckets")
 
 
-@st.fragment
-def cell_14_2():
-    with st.container(border=True):
-        with st.container(
-            horizontal=True,
-            horizontal_alignment="distribute",
-            vertical_alignment="center",
-        ):
-            with st.container(height=80, border=False, vertical_alignment="center"):
-                st.markdown(f"### STRIDES and AWS Open Data bucket downloads per {input_datebucket.lower()}")
-            if st.button(
-                ":material/refresh:",
-                type="tertiary",
-                key=f"refresh_button_cell_14_2",
-                help="Refresh strides_bucket_downloads data",
-            ):
-                execute_query.clear(query_14_2())
+def query_aws_od_downloads() -> str:
+    return query_bucket_downloads(aws_od_bucket_sql("bucket"), "All AWS Open Data buckets")
 
-        try:
-            with st.spinner("Executing query", show_time=True):
-                df = session.create_async_job(execute_query(query_14_2())).result(
-                    "pandas"
-                )
 
-            if any(df.columns.duplicated()):
-                new_names = []
-                name_indexes = {}
-                for name in df.columns:
-                    name_index = name_indexes.get(name, 0) + 1
-                    name_indexes[name] = name_index
-                    new_names.append(f"{name}_{name_index}" if name_index > 1 else name)
-                df.columns = new_names
+execute_query(query_strides_downloads())
+execute_query(query_aws_od_downloads())
 
-            # Prepare data for line chart with aggregation
-            if len(df) > 0:
-                df = (
-                    df.groupby(by=["BUCKET_START", "BUCKET"], sort=False)
-                    .agg(col1=("NUMBER_OF_DOWNLOADS", "sum"))
-                    .rename(columns={"col1": "NUMBER_OF_DOWNLOADS (sum)"})
-                    .unstack(level=1)
-                )
 
-                df.columns = [
-                    " | ".join(map(str, c[::-1])).replace(":", "_") for c in df.columns
-                ]
+def cell_strides_downloads() -> None:
+    downloads_over_time_cell(
+        "strides_downloads",
+        query_strides_downloads,
+        "NUMBER_OF_DOWNLOADS",
+        "STRIDES bucket downloads",
+        color="BUCKET",
+        bucket_note=STRIDES_BUCKETS_NOTE,
+    )
 
-                df = df.reset_index()
-                df["BUCKET_START"] = pd.to_datetime(df["BUCKET_START"])
 
-                st.line_chart(
-                    df.set_index("BUCKET_START"),
-                    width="stretch",
-                    height=400,
-                    x_label=input_datebucket,
-                    y_label="NUMBER_OF_DOWNLOADS",
-                )
-            else:
-                st.warning("No data available")
-        except Exception as e:
-            st.error(f"Error: {str(e)}")
+def cell_aws_od_downloads() -> None:
+    downloads_over_time_cell(
+        "aws_od_downloads",
+        query_aws_od_downloads,
+        "NUMBER_OF_DOWNLOADS",
+        "AWS Open Data bucket downloads",
+        color="BUCKET",
+        bucket_note=AWS_OD_BUCKETS_NOTE,
+    )
 
 
 def query_15_2() -> str:
@@ -2257,7 +2283,7 @@ with individuals as (
         project_id in (
             2580853
         )
-        and {window_filter_sql('created_on')}
+        and {window_end_filter_sql('created_on')}
 )
 select
     case 
@@ -2295,6 +2321,7 @@ def cell_15_2():
                 help="Refresh unique_individuals_from_annotations data",
             ):
                 execute_query.clear(query_15_2())
+        render_project_window_caption()
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -2655,17 +2682,20 @@ def cell_17_6() -> None:
     )
 
 
-def cell_date_window() -> None:
-    # Shows the window the queries actually cover, rounded out to whole date-bucket periods
+def cell_date_window(pinned_to_project: bool = False) -> None:
+    # Shows the window the queries actually cover, rounded out to whole date-bucket periods.
+    # Panels pinned to project creation ignore the start date.
+    if pinned_to_project:
+        start_label, start = "START (PROJECT CREATED)", PROJECT_CREATED_ON
+    else:
+        start_label, start = "START", bucket_floor(window_start, input_datebucket)
+
     with st.container(border=True):
         with st.container(height=80, border=False, vertical_alignment="center"):
             st.markdown("### Date window")
         render_dataframe(
             pd.DataFrame(
-                {
-                    "START": [bucket_floor(window_start, input_datebucket)],
-                    "END": [bucket_end(window_end, input_datebucket)],
-                }
+                {start_label: [start], "END": [bucket_end(window_end, input_datebucket)]}
             )
         )
 
@@ -2681,7 +2711,8 @@ def render_cells(cells, num_columns: int) -> None:
 with st.expander("Overview", expanded=True):
     render_cells(
         [
-            cell_date_window, cell_1_2, cell_storage_location, cell_1_3, cell_4_1, cell_4_2,
+            lambda: cell_date_window(pinned_to_project=True), cell_1_2, cell_storage_location,
+            cell_1_3, cell_4_1, cell_4_2,
             cell_12_2, cell_15_2,
         ],
         num_columns=2,
@@ -2691,7 +2722,7 @@ with st.expander("Downloads"):
     render_cells(
         [
             cell_date_window, cell_2_1, cell_2_2, cell_13_1, cell_downloads_count, cell_downloads_users,
-            cell_downloads_volume, cell_14_1, cell_14_2,
+            cell_downloads_volume, cell_14_1, cell_strides_downloads, cell_aws_od_downloads,
         ],
         num_columns=2,
     )
