@@ -3,7 +3,7 @@
 ## Layer hierarchy
 
 ```
-SOURCE: SYNAPSE_DATA_WAREHOUSE.RDS_RAW
+SOURCE: RDS_RAW, SYNAPSE_RAW snapshots, or existing SYNAPSE_EVENT tables
     ↓
 staging/synapse/   stg_synapse__*     materialized: view
     ↓
@@ -61,4 +61,4 @@ Adding a column to model SQL without updating the YAML will cause a contract vio
 
 **Model YAML placement.** When a model directory has a shared `_{directory}__models.yml` file, add new model declarations under its `models:` key.
 
-**Source YAML:** `staging/synapse/_synapse__sources.yml` — all `RDS_RAW` source tables are defined here. Add new source tables here before referencing with `{{ source() }}`.
+**Source YAML:** `staging/synapse/_synapse__sources.yml` defines Synapse sources. Declare new tables under the appropriate source before referencing them with `{{ source() }}`.
