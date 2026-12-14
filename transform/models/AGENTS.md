@@ -59,4 +59,6 @@ Adding a column to model SQL without updating the YAML will cause a contract vio
 
 **Docs persistence:** `+persist_docs: {relation: true, columns: true}` is set at root. Every model and column must have a `description` in its YAML file.
 
+**Model YAML placement.** When a model directory has a shared `_{directory}__models.yml` file, add new model declarations under its `models:` key.
+
 **Source YAML:** `staging/synapse/_synapse__sources.yml` defines Synapse sources. Declare new tables under the appropriate source before referencing them with `{{ source() }}`.
