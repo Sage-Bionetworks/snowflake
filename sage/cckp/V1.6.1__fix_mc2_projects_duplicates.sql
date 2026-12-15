@@ -84,3 +84,9 @@ Note: this table updates in sync with its upstream table'
 		JOIN
 			sage.cckp.mc2_projects AS mc2
 			ON nodes.project_id = mc2.project_id;
+
+-- With INITIALIZE = ON_SCHEDULE, replaced tables stay empty until their first
+-- scheduled refresh, which can be days away at a 7-day target lag. Refresh now
+-- so the dashboard isn't left without data.
+ALTER DYNAMIC TABLE MC2_PROJECTS REFRESH;
+ALTER DYNAMIC TABLE MC2_NODES REFRESH;
