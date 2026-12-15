@@ -2716,24 +2716,58 @@ def cell_date_window(pinned_to_project: bool = False) -> None:
         )
 
 
-def render_cells(cells, num_columns: int) -> None:
+LOADING_PANEL_HEIGHT = 400
+
+
+def render_loading_panel(label: str = "Loading…") -> None:
+    with st.container(
+        border=True,
+        height=LOADING_PANEL_HEIGHT,
+        horizontal_alignment="center",
+        vertical_alignment="center",
+    ):
+        st.caption(f":material/hourglass_top: {label}")
+
+
+def layout_cells(cells, num_columns: int) -> list:
+    # Panels render top to bottom, each waiting on its own query, so a panel's box
+    # wouldn't otherwise exist until every panel above it had loaded. This draws a
+    # loading box in each panel's place up front; fill_cells replaces them.
+    slots = []
     for i in range(0, len(cells), num_columns):
         for col, cell in zip(st.columns(num_columns), cells[i : i + num_columns]):
-            with col:
-                cell()
+            slot = col.empty()
+            with slot.container():
+                render_loading_panel()
+            slots.append((slot, cell))
+    return slots
 
 
-# Layout: cells grouped by category, one expander each. All expanders are created before
-# any panel waits on its query, so every section header shows immediately.
-overview_section = st.expander("Overview", expanded=True)
-downloads_section = st.expander("Downloads")
-uploads_section = st.expander("Uploads")
-access_requests_section = st.expander("Access Requests")
+def fill_cells(slots: list) -> None:
+    for slot, cell in slots:
+        with slot.container():
+            cell()
+
+
+def create_section(label: str, expanded: bool = False):
+    # A status container is an expander whose header shows a spinner until the section
+    # is marked complete. Returns the status, for .update(), and a body to write into:
+    # leaving a `with status:` block would mark it complete before its panels load.
+    status = st.status(label, expanded=expanded, state="running")
+    return status, status.container()
+
+
+# Layout: cells grouped by category, one section each. Every section and every panel's
+# loading box is drawn before any panel waits on its query; panels then fill in order.
+overview_section, overview_body = create_section("Overview", expanded=True)
+downloads_section, downloads_body = create_section("Downloads")
+uploads_section, uploads_body = create_section("Uploads")
+access_requests_section, access_requests_body = create_section("Access Requests")
 # Cells that don't fit Overview/Downloads/Uploads; pending review
-misc_section = st.expander("Misc.")
+misc_section, misc_body = create_section("Misc.")
 
-with overview_section:
-    render_cells(
+with overview_body:
+    overview_slots = layout_cells(
         [
             lambda: cell_date_window(pinned_to_project=True), cell_1_2, cell_storage_location,
             cell_1_3, cell_4_1, cell_4_2,
@@ -2742,16 +2776,51 @@ with overview_section:
         num_columns=2,
     )
 
-with downloads_section:
-    render_cells(
+with downloads_body:
+    downloads_slots = layout_cells(
         [
             cell_date_window, cell_2_1, cell_2_2, cell_13_1, cell_downloads_count, cell_downloads_users,
             cell_downloads_volume, cell_14_1, cell_strides_downloads, cell_aws_od_downloads,
         ],
         num_columns=2,
     )
-
     st.markdown("#### By study")
+    study_select_slot = st.empty()
+    study_select_slot.caption(":material/hourglass_top: Loading studies…")
+    study_slots = layout_cells(
+        [
+            cell_study_downloads_count,
+            cell_study_downloads_users,
+            cell_study_downloads_volume,
+        ],
+        num_columns=2,
+    )
+    st.markdown("#### By datatype")
+    datatype_select_slot = st.empty()
+    datatype_select_slot.caption(":material/hourglass_top: Loading datatypes…")
+    datatype_slots = layout_cells([cell_6_1, cell_6_2, cell_7_2, cell_7_1], num_columns=2)
+
+with uploads_body:
+    uploads_slots = layout_cells([cell_date_window, cell_10_1, cell_12_1], num_columns=2)
+
+with access_requests_body:
+    st.markdown(
+        'All charts are with respect to the "AD Knowledge Portal" (9603055) '
+        "access requirement."
+    )
+    access_requests_slots = layout_cells(
+        [cell_date_window, cell_17_1, cell_17_2, cell_17_3, cell_17_4, cell_17_5, cell_17_6],
+        num_columns=2,
+    )
+
+with misc_body:
+    misc_slots = layout_cells([cell_date_window, cell_8_2, cell_16_1], num_columns=2)
+
+fill_cells(overview_slots)
+overview_section.update(state="complete")
+
+fill_cells(downloads_slots)
+with study_select_slot.container():
     try:
         study_options = (
             session.create_async_job(execute_query(query_study_options()))
@@ -2769,16 +2838,9 @@ with downloads_section:
         default=study_options[:5],
         key="study_param",
     )
-    render_cells(
-        [
-            cell_study_downloads_count,
-            cell_study_downloads_users,
-            cell_study_downloads_volume,
-        ],
-        num_columns=2,
-    )
+fill_cells(study_slots)
 
-    st.markdown("#### By datatype")
+with datatype_select_slot.container():
     try:
         datatype_options = (
             session.create_async_job(execute_query(query_datatype_options()))
@@ -2795,20 +2857,17 @@ with downloads_section:
         default=datatype_options[:10],
         key="datatype_param",
     )
-    render_cells([cell_6_1, cell_6_2, cell_7_2, cell_7_1], num_columns=2)
+fill_cells(datatype_slots)
+downloads_section.update(state="complete")
 
-with uploads_section:
-    render_cells([cell_date_window, cell_10_1, cell_12_1], num_columns=2)
+fill_cells(uploads_slots)
+uploads_section.update(state="complete")
 
-with access_requests_section:
-    st.markdown(
-        'All charts are with respect to the "AD Knowledge Portal" (9603055) '
-        "access requirement."
-    )
-    render_cells([cell_date_window, cell_17_1, cell_17_2, cell_17_3, cell_17_4, cell_17_5, cell_17_6], num_columns=2)
+fill_cells(access_requests_slots)
+access_requests_section.update(state="complete")
 
-with misc_section:
-    render_cells([cell_date_window, cell_8_2, cell_16_1], num_columns=2)
+fill_cells(misc_slots)
+misc_section.update(state="complete")
 
 
 # Footer
