@@ -78,6 +78,7 @@ Note: this table updates in sync with its upstream table'
 			nodes.is_public,
 			nodes.is_controlled,
 			nodes.is_restricted,
+			nodes.items,
 			nodes.annotations
 		FROM
 			synapse_data_warehouse.synapse.node_latest AS nodes
@@ -90,3 +91,5 @@ Note: this table updates in sync with its upstream table'
 -- so the dashboard isn't left without data.
 ALTER DYNAMIC TABLE MC2_PROJECTS REFRESH;
 ALTER DYNAMIC TABLE MC2_NODES REFRESH;
+
+USE ROLE SAGE_ADMIN;
