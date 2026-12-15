@@ -1,5 +1,4 @@
 USE SCHEMA {{ database_name }}.cckp; -- noqa: JJ01,PRS,TMP
-USE ROLE SAGE_CCKP_ADMIN;
 
 -- Fix: scope_ids on the MC2_All_Projects node (syn69808225) may contain duplicate
 -- project IDs if a project was added more than once on Synapse. Adding DISTINCT to
@@ -10,7 +9,7 @@ CREATE OR REPLACE DYNAMIC TABLE MC2_PROJECTS (
 )
 	TARGET_LAG   = '7 days'
 	REFRESH_MODE = AUTO
-	INITIALIZE   = ON_SCHEDULE
+	INITIALIZE   = ON_CREATE
 	WAREHOUSE    = COMPUTE_XSMALL
 	COMMENT      = 'List of project IDs associated with MC2 Center (scoped by syn69808225). This table will be used as the "anchor" for the dashboard.
 
@@ -57,7 +56,7 @@ CREATE OR REPLACE DYNAMIC TABLE MC2_NODES (
 )
 	TARGET_LAG   = '7 days'
 	REFRESH_MODE = AUTO
-	INITIALIZE   = ON_SCHEDULE
+	INITIALIZE   = ON_CREATE
 	WAREHOUSE    = COMPUTE_XSMALL
 	COMMENT      = 'This dynamic table derives from `synapse_data_warehouse.synapse.node_latest` and contains the latest snapshot of Synapse nodes across the MC2 Center projects.
 
@@ -85,11 +84,3 @@ Note: this table updates in sync with its upstream table'
 		JOIN
 			sage.cckp.mc2_projects AS mc2
 			ON nodes.project_id = mc2.project_id;
-
--- With INITIALIZE = ON_SCHEDULE, replaced tables stay empty until their first
--- scheduled refresh, which can be days away at a 7-day target lag. Refresh now
--- so the dashboard isn't left without data.
-ALTER DYNAMIC TABLE MC2_PROJECTS REFRESH;
-ALTER DYNAMIC TABLE MC2_NODES REFRESH;
-
-USE ROLE SAGE_ADMIN;
