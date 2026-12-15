@@ -2723,8 +2723,16 @@ def render_cells(cells, num_columns: int) -> None:
                 cell()
 
 
-# Layout: cells grouped by category, one expander each
-with st.expander("Overview", expanded=True):
+# Layout: cells grouped by category, one expander each. All expanders are created before
+# any panel waits on its query, so every section header shows immediately.
+overview_section = st.expander("Overview", expanded=True)
+downloads_section = st.expander("Downloads")
+uploads_section = st.expander("Uploads")
+access_requests_section = st.expander("Access Requests")
+# Cells that don't fit Overview/Downloads/Uploads; pending review
+misc_section = st.expander("Misc.")
+
+with overview_section:
     render_cells(
         [
             lambda: cell_date_window(pinned_to_project=True), cell_1_2, cell_storage_location,
@@ -2734,7 +2742,7 @@ with st.expander("Overview", expanded=True):
         num_columns=2,
     )
 
-with st.expander("Downloads"):
+with downloads_section:
     render_cells(
         [
             cell_date_window, cell_2_1, cell_2_2, cell_13_1, cell_downloads_count, cell_downloads_users,
@@ -2789,18 +2797,17 @@ with st.expander("Downloads"):
     )
     render_cells([cell_6_1, cell_6_2, cell_7_2, cell_7_1], num_columns=2)
 
-with st.expander("Uploads"):
+with uploads_section:
     render_cells([cell_date_window, cell_10_1, cell_12_1], num_columns=2)
 
-with st.expander("Access Requests"):
+with access_requests_section:
     st.markdown(
         'All charts are with respect to the "AD Knowledge Portal" (9603055) '
         "access requirement."
     )
     render_cells([cell_date_window, cell_17_1, cell_17_2, cell_17_3, cell_17_4, cell_17_5, cell_17_6], num_columns=2)
 
-# Cells that don't fit Overview/Downloads/Uploads; pending review
-with st.expander("Misc."):
+with misc_section:
     render_cells([cell_date_window, cell_8_2, cell_16_1], num_columns=2)
 
 
