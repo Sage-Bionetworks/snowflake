@@ -27,9 +27,15 @@ def read_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+@st.cache_resource
+def get_local_session() -> Session:
+    # One session per local server, so the browser login runs once instead of on every rerun
+    return Session.builder.config("connection_name", "default").create()
+
+
 def get_session(local_dev: bool) -> Session:
     if local_dev:
-        return Session.builder.config("connection_name", "default").create()
+        return get_local_session()
     return snowpark_context.get_active_session()
 
 
