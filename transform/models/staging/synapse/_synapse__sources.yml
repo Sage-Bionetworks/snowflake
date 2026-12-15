@@ -645,51 +645,6 @@ sources:
             description: "The time when the association data was collected."
             data_type: TIMESTAMP_NTZ
 
-      - name: objectdownload_event
-        description: "This dynamic table, indexed by the user_id, association_object_id, association_object_type and record_date columns, contains the most recent file download event matching the given index."
-        columns:
-          - name: timestamp
-            description: "The time when the file download event is pushed to the queue for recording, after generating the pre-signed url."
-            data_type: TIMESTAMP_NTZ(9)
-          - name: user_id
-            description: "PRIMARY KEY (Composite). The id of the user who downloaded the file."
-            data_type: NUMBER
-            data_tests:
-              - not_null
-          - name: project_id
-            description: "The unique identifier of the project where the downloaded entity resides. Applicable only for FileEntity and TableEntity."
-            data_type: NUMBER
-          - name: file_handle_id
-            description: "The unique identifier of the file handle."
-            data_type: NUMBER
-          - name: downloaded_file_handle_id
-            description: "The unique identifier of the zip file handle containing the downloaded file when the download is requested as zip/package, otherwise the id of the file handle itself."
-            data_type: NUMBER
-          - name: association_object_id
-            description: "PRIMARY KEY (Composite). The unique identifier of the Synapse object (without 'syn' prefix) that wraps the file."
-            data_type: NUMBER
-            data_tests:
-              - not_null
-          - name: association_object_type
-            description: "PRIMARY KEY (Composite). The type of the Synapse object that wraps the file, e.g., FileEntity, TableEntity, WikiAttachment, WikiMarkdown, UserProfileAttachment, MessageAttachment, TeamAttachment."
-            data_type: VARCHAR
-            data_tests:
-              - not_null
-          - name: stack
-            description: "The stack (prod, dev) on which the download request was processed."
-            data_type: VARCHAR
-          - name: instance
-            description: "The version of the stack that processed the download request."
-            data_type: VARCHAR
-          - name: record_date
-            description: "PRIMARY KEY (Composite). The data is partitioned for fast and cost effective queries. The timestamp field is converted into a date and stored in the record_date field for partitioning. The date should be used as a condition (WHERE CLAUSE) in the queries."
-            data_type: DATE
-            data_tests:
-              - not_null
-          - name: session_id
-            description: "The UUID assigned to the API request that triggered this download. By joining this table with the processedaccessrecord on session_id, more information about the call that triggered this download can be found."
-            data_type: VARCHAR
-
       - name: fileupload_event
         description: "Upload records for FileEntity (e.g. a new file creation, upload, or update to an existing file) and TableEntity (e.g. an appended row set, uploaded file to an existing table). Events are recorded only after the file or table change is successfully uploaded. Cloned on a schedule from SYNAPSE_RAW.FILEUPLOAD."
         columns:
@@ -825,7 +780,7 @@ sources:
   - name: synapse_raw
     schema: SYNAPSE_RAW
     description: |
-      Synapse platform snapshots ingested from S3 by Glue.
+      Synapse platform snapshots and event records ingested from S3 by Glue.
     tables:
       - name: teammembersnapshots
         description: |
@@ -864,3 +819,59 @@ sources:
             data_type: TIMESTAMP_NTZ
             description: |
               Reported change timestamp, used to select among duplicate captured rows.
+
+      - name: filedownload
+        description: |
+          One row each time Synapse generates a pre-signed URL for a file handle, whether for a
+          file, an attachment, or a bulk download package. A row is indirect evidence of a
+          download: the URL may go unused, or the transfer may fail. Users often request a URL
+          for the same file handle several times a day.
+        columns:
+          - name: timestamp
+            data_type: TIMESTAMP_NTZ
+            description: |
+              Time Synapse queued the event for recording, after generating the pre-signed URL.
+          - name: user_id
+            data_type: NUMBER
+            description: |
+              Synapse user ID associated with the request that generated the pre-signed URL.
+          - name: project_id
+            data_type: NUMBER
+            description: |
+              ID of the project containing the associated entity. Applies to FileEntity and TableEntity.
+          - name: file_handle_id
+            data_type: NUMBER
+            description: |
+              ID of the file handle associated with the event. It can identify an original file or a generated preview.
+          - name: downloaded_file_handle_id
+            data_type: NUMBER
+            description: |
+              ID of the file handle for which Synapse generated the URL. For a bulk download, this
+              identifies the ZIP or package and file_handle_id identifies a member file. For a
+              direct request, the two IDs are the same.
+          - name: association_object_id
+            data_type: NUMBER
+            description: |
+              ID of the Synapse object associated with the file handle, without the syn prefix where applicable.
+          - name: association_object_type
+            data_type: VARCHAR
+            description: |
+              Type of the Synapse object associated with the file handle, such as FileEntity,
+              TableEntity, WikiAttachment, WikiMarkdown, UserProfileAttachment, MessageAttachment,
+              or TeamAttachment.
+          - name: stack
+            data_type: VARCHAR
+            description: |
+              Synapse stack that processed the request, such as prod or dev.
+          - name: instance
+            data_type: VARCHAR
+            description: |
+              Version of the Synapse stack that processed the request.
+          - name: record_date
+            data_type: DATE
+            description: |
+              Date partition derived from timestamp.
+          - name: session_id
+            data_type: VARCHAR
+            description: |
+              UUID of the API request associated with the event.

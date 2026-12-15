@@ -850,3 +850,73 @@ models:
         data_type: DATE
         description: |
           Source date partition retained for lineage; capture grouping uses snapshot timestamps.
+
+  - name: stg_synapse__filedownload
+    description: |
+      Retains one pre-signed URL event per user, associated object, and day, selecting the
+      latest timestamp. Drops events missing any of those key columns.
+    constraints:
+      - type: primary_key
+        columns: [user_id, association_object_id, association_object_type, record_date]
+    columns:
+      - name: timestamp
+        data_type: TIMESTAMP_NTZ
+        description: |
+          Time Synapse queued the retained event for recording, after generating the pre-signed URL.
+      - name: user_id
+        data_type: NUMBER
+        description: |
+          Synapse user ID associated with the request that generated the pre-signed URL.
+        constraints:
+          - type: not_null
+        data_tests:
+          - not_null
+      - name: project_id
+        data_type: NUMBER
+        description: |
+          ID of the project containing the associated entity. Applies to FileEntity and TableEntity.
+      - name: file_handle_id
+        data_type: NUMBER
+        description: |
+          ID of the file handle associated with the retained event.
+      - name: downloaded_file_handle_id
+        data_type: NUMBER
+        description: |
+          ID of the file handle for which Synapse generated the URL. Differs from file_handle_id
+          only for a bulk download, where it identifies the ZIP or package.
+      - name: association_object_id
+        data_type: NUMBER
+        description: |
+          ID of the Synapse object associated with the file handle.
+        constraints:
+          - type: not_null
+        data_tests:
+          - not_null
+      - name: association_object_type
+        data_type: VARCHAR
+        description: |
+          Type of the Synapse object associated with the file handle.
+        constraints:
+          - type: not_null
+        data_tests:
+          - not_null
+      - name: stack
+        data_type: VARCHAR
+        description: |
+          Synapse stack that processed the request.
+      - name: instance
+        data_type: VARCHAR
+        description: |
+          Version of the Synapse stack that processed the request.
+      - name: record_date
+        data_type: DATE
+        description: |
+          Date derived from the event timestamp.
+        constraints:
+          - type: not_null
+        data_tests:
+          - not_null
+      - name: session_id
+        data_type: VARCHAR
+        description: |
+          UUID of the API request associated with the retained event.

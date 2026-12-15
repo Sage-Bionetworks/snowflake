@@ -178,3 +178,99 @@ unit_tests:
           snapshot_date: '2022-01-05'
           snapshot_timestamp: '2022-01-05 00:00:00.000'
           is_admin: false
+
+  - name: filedownload_latest_event_per_user_object_day
+    description: Keeps the latest event for each user, object, and day, and treats another day or object type as a separate download.
+    model: stg_synapse__filedownload
+    given:
+      - input: source('synapse_raw', 'filedownload')
+        rows:
+          - user_id: 10
+            association_object_id: 100
+            association_object_type: FileEntity
+            record_date: '2026-01-01'
+            timestamp: '2026-01-01 08:00:00'
+            session_id: early
+          - user_id: 10
+            association_object_id: 100
+            association_object_type: FileEntity
+            record_date: '2026-01-01'
+            timestamp: '2026-01-01 17:00:00'
+            session_id: latest
+          - user_id: 10
+            association_object_id: 100
+            association_object_type: FileEntity
+            record_date: '2026-01-01'
+            timestamp: '2026-01-01 12:00:00'
+            session_id: middle
+          - user_id: 10
+            association_object_id: 100
+            association_object_type: FileEntity
+            record_date: '2026-01-02'
+            timestamp: '2026-01-02 09:00:00'
+            session_id: next_day
+          - user_id: 10
+            association_object_id: 100
+            association_object_type: WikiAttachment
+            record_date: '2026-01-01'
+            timestamp: '2026-01-01 09:00:00'
+            session_id: other_type
+    expect:
+      rows:
+        - user_id: 10
+          association_object_id: 100
+          association_object_type: FileEntity
+          record_date: '2026-01-01'
+          timestamp: '2026-01-01 17:00:00'
+          session_id: latest
+        - user_id: 10
+          association_object_id: 100
+          association_object_type: FileEntity
+          record_date: '2026-01-02'
+          timestamp: '2026-01-02 09:00:00'
+          session_id: next_day
+        - user_id: 10
+          association_object_id: 100
+          association_object_type: WikiAttachment
+          record_date: '2026-01-01'
+          timestamp: '2026-01-01 09:00:00'
+          session_id: other_type
+
+  - name: filedownload_drops_events_missing_key_columns
+    description: Drops events missing a user, object, object type, or record date.
+    model: stg_synapse__filedownload
+    given:
+      - input: source('synapse_raw', 'filedownload')
+        rows:
+          - user_id: null
+            association_object_id: 100
+            association_object_type: FileEntity
+            record_date: '2026-01-01'
+            timestamp: '2026-01-01 08:00:00'
+          - user_id: 10
+            association_object_id: null
+            association_object_type: FileEntity
+            record_date: '2026-01-01'
+            timestamp: '2026-01-01 08:00:00'
+          - user_id: 10
+            association_object_id: 100
+            association_object_type: null
+            record_date: '2026-01-01'
+            timestamp: '2026-01-01 08:00:00'
+          - user_id: 10
+            association_object_id: 100
+            association_object_type: FileEntity
+            record_date: null
+            timestamp: '2026-01-01 08:00:00'
+          - user_id: 10
+            association_object_id: 100
+            association_object_type: FileEntity
+            record_date: '2026-01-01'
+            timestamp: '2026-01-01 08:00:00'
+    expect:
+      rows:
+        - user_id: 10
+          association_object_id: 100
+          association_object_type: FileEntity
+          record_date: '2026-01-01'
+          timestamp: '2026-01-01 08:00:00'
