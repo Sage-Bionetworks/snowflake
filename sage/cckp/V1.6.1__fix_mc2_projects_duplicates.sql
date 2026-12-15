@@ -9,7 +9,7 @@ CREATE OR REPLACE DYNAMIC TABLE MC2_PROJECTS (
 )
 	TARGET_LAG   = '7 days'
 	REFRESH_MODE = AUTO
-	INITIALIZE   = ON_CREATE
+	INITIALIZE   = ON_SCHEDULE
 	WAREHOUSE    = COMPUTE_XSMALL
 	COMMENT      = 'List of project IDs associated with MC2 Center (scoped by syn69808225). This table will be used as the "anchor" for the dashboard.
 
@@ -56,7 +56,7 @@ CREATE OR REPLACE DYNAMIC TABLE MC2_NODES (
 )
 	TARGET_LAG   = '7 days'
 	REFRESH_MODE = AUTO
-	INITIALIZE   = ON_CREATE
+	INITIALIZE   = ON_SCHEDULE
 	WAREHOUSE    = COMPUTE_XSMALL
 	COMMENT      = 'This dynamic table derives from `synapse_data_warehouse.synapse.node_latest` and contains the latest snapshot of Synapse nodes across the MC2 Center projects.
 
