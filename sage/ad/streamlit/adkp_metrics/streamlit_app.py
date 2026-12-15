@@ -27,10 +27,20 @@ def read_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-@st.cache_resource
+def is_session_alive(session: Session) -> bool:
+    # Heartbeat without a warehouse; the server drops idle sessions (e.g. while the laptop sleeps)
+    return session.connection.is_valid()
+
+
+# One session per local server, so the browser login runs once instead of on every rerun.
+# A dead session fails validation and is replaced, which prompts a new login.
+@st.cache_resource(validate=is_session_alive)
 def get_local_session() -> Session:
-    # One session per local server, so the browser login runs once instead of on every rerun
-    return Session.builder.config("connection_name", "default").create()
+    return (
+        Session.builder.config("connection_name", "default")
+        .config("client_session_keep_alive", True)
+        .create()
+    )
 
 
 def get_session(local_dev: bool) -> Session:
