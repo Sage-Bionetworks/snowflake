@@ -29,7 +29,7 @@ def read_args() -> argparse.Namespace:
 
 @st.cache_resource
 def get_local_session() -> Session:
-    # One session per local server, so the browser login runs once instead of on every rerun
+    """Return one session per local server, so the browser login runs once, not on every rerun."""
     return Session.builder.config("connection_name", "default").create()
 
 
@@ -146,21 +146,23 @@ def bucket_end(d: dt.date, bucket: str) -> dt.date:
     return next_start - dt.timedelta(days=1)
 
 
-def window_end_filter_sql(column: str) -> str:
-    # Through the end of the period containing the end date
+def window_end_filter_sql(column: str, end: dt.date, bucket: str) -> str:
+    """SQL condition keeping rows through the end of the bucket period containing end."""
     return (
-        f"{column} < dateadd('{input_datebucket}', 1, "
-        f"date_trunc('{input_datebucket}', '{window_end}'::date))"
+        f"{column} < dateadd('{bucket}', 1, "
+        f"date_trunc('{bucket}', '{end}'::date))"
     )
 
 
-def render_project_window_caption() -> None:
-    # For panels pinned to project creation. They filter only by the end date
-    # (window_end_filter_sql); the SQL doesn't filter on project creation because
-    # files moved in from other projects can predate it.
+def render_project_window_caption(end: dt.date, bucket: str) -> None:
+    """Caption the date window of a panel pinned to project creation.
+
+    These panels filter only by the end date (window_end_filter_sql). The SQL doesn't
+    filter on project creation because files moved in from other projects can predate it.
+    """
     st.caption(
         f"Date window: {PROJECT_CREATED_ON} (project created) to "
-        f"{bucket_end(window_end, input_datebucket)}"
+        f"{bucket_end(end, bucket)}"
     )
 
 
@@ -169,22 +171,27 @@ def window_filter_sql(column: str) -> str:
     # through the period containing the end date
     return (
         f"{column} >= date_trunc('{input_datebucket}', '{window_start}'::date) "
-        f"and {window_end_filter_sql(column)}"
+        f"and {window_end_filter_sql(column, window_end, input_datebucket)}"
     )
 
 
 def sql_in_list(values: list[str]) -> str:
+    """Quote values as a comma-separated SQL list, escaping single quotes."""
     return ", ".join("'" + value.replace("'", "''") + "'" for value in values)
 
 
 def aws_od_bucket_sql(column: str) -> str:
+    """SQL condition matching AWS Open Data buckets."""
     return f"{column} like '%.opendata.sagebase.org'"
 
 
 def strides_bucket_sql(column: str) -> str:
-    # Only valid for ADKP project files: every bucket is a STRIDES bucket except
-    # AWS Open Data and the buckets below. Externally linked files have no bucket,
-    # so they match no condition.
+    """SQL condition matching STRIDES buckets.
+
+    Only valid for ADKP project files: every bucket is a STRIDES bucket except
+    AWS Open Data and the buckets below. Externally linked files have no bucket,
+    so they match no condition.
+    """
     non_strides = [
         "proddata.sagebase.org",  # Synapse storage
         "amp-emory-bucket-synapseencryptedexternalbucket-7o2yzgr3t8q0",
@@ -201,7 +208,7 @@ AWS_OD_BUCKETS_NOTE = "Buckets: AWS Open Data only (`*.opendata.sagebase.org`)"
 
 
 def render_bucket_note(note: str) -> None:
-    # Says which storage buckets a panel's files can come from
+    """Caption which storage buckets a panel's files can come from."""
     st.caption(note)
 
 
@@ -266,7 +273,7 @@ def query_1_2() -> str:
         on file_latest.id = node_latest.file_handle_id
     where
         node_latest.project_id = 2580853
-        and {window_end_filter_sql('node_latest.created_on')}  """
+        and {window_end_filter_sql('node_latest.created_on', window_end, input_datebucket)}  """
 
     return sql_query
 
@@ -291,7 +298,7 @@ def cell_1_2():
                 help="Refresh portal_summary_-_files,_volume,_storage_cost data",
             ):
                 execute_query.clear(query_1_2())
-        render_project_window_caption()
+        render_project_window_caption(window_end, input_datebucket)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -314,7 +321,7 @@ def cell_1_2():
 
 
 def query_storage_location() -> str:
-    # Breaks the Portal Summary totals down by the bucket each file is stored in
+    """Break the Portal Summary totals down by the bucket each file is stored in."""
     sql_query = f"""
 select
     case
@@ -334,7 +341,7 @@ join
     on file_latest.id = node_latest.file_handle_id
 where
     node_latest.project_id = 2580853
-    and {window_end_filter_sql('node_latest.created_on')}
+    and {window_end_filter_sql('node_latest.created_on', window_end, input_datebucket)}
 group by
     storage_location
 order by
@@ -347,7 +354,8 @@ execute_query(query_storage_location())
 
 
 @st.fragment
-def cell_storage_location():
+def cell_storage_location() -> None:
+    """Panel: Portal Summary files and volume per storage location."""
     with st.container(border=True):
         with st.container(
             horizontal=True,
@@ -363,7 +371,7 @@ def cell_storage_location():
                 help="Refresh portal_summary_-_volume_by_storage_location data",
             ):
                 execute_query.clear(query_storage_location())
-        render_project_window_caption()
+        render_project_window_caption(window_end, input_datebucket)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -391,7 +399,7 @@ join
     on file_latest.id = node_latest.file_handle_id
 where
     node_latest.project_id = 2580853
-    and {window_end_filter_sql('node_latest.created_on')}
+    and {window_end_filter_sql('node_latest.created_on', window_end, input_datebucket)}
 group by
     datatype  """
 
@@ -418,7 +426,7 @@ def cell_1_3():
                 help="Refresh portal_summary_-_data_type_distribution data",
             ):
                 execute_query.clear(query_1_3())
-        render_project_window_caption()
+        render_project_window_caption(window_end, input_datebucket)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -896,7 +904,7 @@ with individuals as (
         project_id in (
             2580853
         )
-        and {window_end_filter_sql('created_on')}
+        and {window_end_filter_sql('created_on', window_end, input_datebucket)}
 )
 select
     case 
@@ -934,7 +942,7 @@ def cell_4_1():
                 help="Refresh unique_individuals_from_annotations data",
             ):
                 execute_query.clear(query_4_1())
-        render_project_window_caption()
+        render_project_window_caption(window_end, input_datebucket)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -968,7 +976,7 @@ with specimens as (
         project_id in (
             2580853
         )
-        and {window_end_filter_sql('created_on')}
+        and {window_end_filter_sql('created_on', window_end, input_datebucket)}
 )
 select
     case 
@@ -1008,7 +1016,7 @@ def cell_4_2():
                 help="Refresh unique_specimens_from_annotations data",
             ):
                 execute_query.clear(query_4_2())
-        render_project_window_caption()
+        render_project_window_caption(window_end, input_datebucket)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -1890,7 +1898,7 @@ from synapse_data_warehouse.synapse.node_latest nl
 left join file_size as fs
     on nl.file_handle_id = fs.file_handle_id, lateral split_to_table(annotations:annotations:consortium:value::VARCHAR, ',') spl
 where project_id = '2580853' and node_type = 'file' and is_public = 'true' and consortium != 'ROSMAP'
-    and {window_end_filter_sql('nl.created_on')}
+    and {window_end_filter_sql('nl.created_on', window_end, input_datebucket)}
 group by consortium
 order by number_files desc;  """
 
@@ -1917,7 +1925,7 @@ def cell_12_1():
                 help="Refresh contributed_data_per_consortium data",
             ):
                 execute_query.clear(query_12_1())
-        render_project_window_caption()
+        render_project_window_caption(window_end, input_datebucket)
         render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
@@ -1957,7 +1965,7 @@ left join file_size as fs
     on nl.file_handle_id = fs.file_handle_id,
 where project_id = '2580853' 
     and node_type = 'file'
-    and {window_end_filter_sql('nl.created_on')}
+    and {window_end_filter_sql('nl.created_on', window_end, input_datebucket)}
     and is_public = 'true'
     and annotations:annotations:species:value[0] = 'Human'
     and organ is not null
@@ -1988,7 +1996,7 @@ def cell_12_2():
                 help="Refresh human_data_volume_by_organ data",
             ):
                 execute_query.clear(query_12_2())
-        render_project_window_caption()
+        render_project_window_caption(window_end, input_datebucket)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -2202,8 +2210,7 @@ def cell_14_1():
 
 
 def query_bucket_downloads(bucket_condition: str, total_label: str) -> str:
-    # Downloads of ADKP project files per bucket, plus a total line, for buckets
-    # matching bucket_condition
+    """Downloads of ADKP project files per bucket matching bucket_condition, plus a total line."""
     sql_query = f"""
 with bucket_info as (
     select
@@ -2244,10 +2251,12 @@ order by
 
 
 def query_strides_downloads() -> str:
+    """Downloads per STRIDES bucket, with an all-STRIDES total line."""
     return query_bucket_downloads(strides_bucket_sql("bucket"), "All STRIDES buckets")
 
 
 def query_aws_od_downloads() -> str:
+    """Downloads per AWS Open Data bucket, with an all-AWS Open Data total line."""
     return query_bucket_downloads(aws_od_bucket_sql("bucket"), "All AWS Open Data buckets")
 
 
@@ -2256,6 +2265,7 @@ execute_query(query_aws_od_downloads())
 
 
 def cell_strides_downloads() -> None:
+    """Panel: downloads over time per STRIDES bucket."""
     downloads_over_time_cell(
         "strides_downloads",
         query_strides_downloads,
@@ -2267,6 +2277,7 @@ def cell_strides_downloads() -> None:
 
 
 def cell_aws_od_downloads() -> None:
+    """Panel: downloads over time per AWS Open Data bucket."""
     downloads_over_time_cell(
         "aws_od_downloads",
         query_aws_od_downloads,
@@ -2289,7 +2300,7 @@ with individuals as (
         project_id in (
             2580853
         )
-        and {window_end_filter_sql('created_on')}
+        and {window_end_filter_sql('created_on', window_end, input_datebucket)}
 )
 select
     case 
@@ -2327,7 +2338,7 @@ def cell_15_2():
                 help="Refresh unique_individuals_from_annotations data",
             ):
                 execute_query.clear(query_15_2())
-        render_project_window_caption()
+        render_project_window_caption(window_end, input_datebucket)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -2689,8 +2700,10 @@ def cell_17_6() -> None:
 
 
 def cell_date_window(pinned_to_project: bool = False) -> None:
-    # Shows the window the queries actually cover, rounded out to whole date-bucket periods.
-    # Panels pinned to project creation ignore the start date.
+    """Panel: the window the queries actually cover, rounded out to whole date-bucket periods.
+
+    Panels pinned to project creation ignore the start date.
+    """
     if pinned_to_project:
         start_label, start = "START (PROJECT CREATED)", PROJECT_CREATED_ON
     else:
