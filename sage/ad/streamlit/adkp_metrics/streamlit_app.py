@@ -166,6 +166,14 @@ def render_project_window_caption(end: dt.date, bucket: str) -> None:
     )
 
 
+def render_window_caption(start: dt.date, end: dt.date, bucket: str) -> None:
+    """Caption the date window a panel's query covers (window_filter_sql).
+
+    Rounded out to whole date-bucket periods, as the query filters.
+    """
+    st.caption(f"Date window: {bucket_floor(start, bucket)} to {bucket_end(end, bucket)}")
+
+
 def window_filter_sql(column: str) -> str:
     # Keeps whole date-bucket periods: from the period containing the start date
     # through the period containing the end date
@@ -498,6 +506,7 @@ def cell_2_1():
                 help="Refresh all_time_downloads data",
             ):
                 execute_query.clear(query_2_1())
+        render_window_caption(window_start, window_end, input_datebucket)
         render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
@@ -579,6 +588,7 @@ def cell_2_2():
                 help="Refresh all_time_downloads_(non-sagers) data",
             ):
                 execute_query.clear(query_2_2())
+        render_window_caption(window_start, window_end, input_datebucket)
         render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
@@ -676,6 +686,7 @@ def downloads_over_time_cell(
                 help=f"Refresh {key} data",
             ) and (not requires_studies or input_studies):
                 execute_query.clear(query_fn())
+        render_window_caption(window_start, window_end, input_datebucket)
         if bucket_note:
             render_bucket_note(bucket_note)
 
@@ -1141,6 +1152,7 @@ def cell_6_1():
                 help="Refresh total_downloads_by_datatype_(non-sagers) data",
             ):
                 execute_query.clear(query_6_1())
+        render_window_caption(window_start, window_end, input_datebucket)
         render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
@@ -1295,6 +1307,7 @@ def cell_6_2():
                 help="Refresh unique_users_downloading_by_datatype_(non-sagers) data",
             ):
                 execute_query.clear(query_6_2())
+        render_window_caption(window_start, window_end, input_datebucket)
         render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
@@ -1453,6 +1466,7 @@ def cell_7_1():
                 help="Refresh mean_downloads_per_file_by_datatype_(non-sagers) data",
             ):
                 execute_query.clear(query_7_1())
+        render_window_caption(window_start, window_end, input_datebucket)
         render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
@@ -1604,6 +1618,7 @@ def cell_7_2():
                 help="Refresh volume_downloaded_(tb)_by_data_type_(non-sagers) data",
             ):
                 execute_query.clear(query_7_2())
+        render_window_caption(window_start, window_end, input_datebucket)
         render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
@@ -1721,6 +1736,7 @@ def cell_8_2():
                 help="Refresh internal_vs_external_ad_portal_users data",
             ):
                 execute_query.clear(query_8_2())
+        render_window_caption(window_start, window_end, input_datebucket)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -1811,6 +1827,7 @@ def cell_10_1():
                 help="Refresh cumulative_upload_volume_(tb)_by_data_type data",
             ):
                 execute_query.clear(query_10_1())
+        render_window_caption(window_start, window_end, input_datebucket)
         render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
@@ -2081,6 +2098,7 @@ def cell_13_1():
                 help="Refresh average_monthly_downloads,_users,_and_volume_(tb) data",
             ):
                 execute_query.clear(query_13_1())
+        render_window_caption(window_start, window_end, input_datebucket)
         render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
@@ -2187,6 +2205,7 @@ def cell_14_1():
                 help="Refresh gene_expression_downloads_by_file_format_and_data_subtype_(non-sagers) data",
             ):
                 execute_query.clear(query_14_1())
+        render_window_caption(window_start, window_end, input_datebucket)
         render_bucket_note(ALL_BUCKETS_NOTE)
 
         try:
@@ -2442,6 +2461,7 @@ def cell_16_1():
                 help="Refresh local_sharing_settings data",
             ):
                 execute_query.clear(query_16_1())
+        render_window_caption(window_start, window_end, input_datebucket)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -2500,6 +2520,7 @@ def cell_17_1():
                 help="Refresh access_request_submissions data",
             ):
                 execute_query.clear(query_17_1())
+        render_window_caption(window_start, window_end, input_datebucket)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -2548,6 +2569,7 @@ def cell_17_2():
                 help="Refresh average_attempts_until_approval data",
             ):
                 execute_query.clear(query_17_2())
+        render_window_caption(window_start, window_end, input_datebucket)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -2596,6 +2618,7 @@ def cell_17_3():
                 help="Refresh average_weekdays_to_review data",
             ):
                 execute_query.clear(query_17_3())
+        render_window_caption(window_start, window_end, input_datebucket)
 
         try:
             with st.spinner("Executing query", show_time=True):
@@ -2699,26 +2722,6 @@ def cell_17_6() -> None:
     )
 
 
-def cell_date_window(pinned_to_project: bool = False) -> None:
-    """Panel: the window the queries actually cover, rounded out to whole date-bucket periods.
-
-    Panels pinned to project creation ignore the start date.
-    """
-    if pinned_to_project:
-        start_label, start = "START (PROJECT CREATED)", PROJECT_CREATED_ON
-    else:
-        start_label, start = "START", bucket_floor(window_start, input_datebucket)
-
-    with st.container(border=True):
-        with st.container(height=80, border=False, vertical_alignment="center"):
-            st.markdown("### Date window")
-        render_dataframe(
-            pd.DataFrame(
-                {start_label: [start], "END": [bucket_end(window_end, input_datebucket)]}
-            )
-        )
-
-
 def render_cells(cells, num_columns: int) -> None:
     for i in range(0, len(cells), num_columns):
         for col, cell in zip(st.columns(num_columns), cells[i : i + num_columns]):
@@ -2730,7 +2733,7 @@ def render_cells(cells, num_columns: int) -> None:
 with st.expander("Overview", expanded=True):
     render_cells(
         [
-            lambda: cell_date_window(pinned_to_project=True), cell_1_2, cell_storage_location,
+            cell_1_2, cell_storage_location,
             cell_1_3, cell_4_1, cell_4_2,
             cell_12_2, cell_15_2,
         ],
@@ -2740,7 +2743,7 @@ with st.expander("Overview", expanded=True):
 with st.expander("Downloads"):
     render_cells(
         [
-            cell_date_window, cell_2_1, cell_2_2, cell_13_1, cell_downloads_count, cell_downloads_users,
+            cell_2_1, cell_2_2, cell_13_1, cell_downloads_count, cell_downloads_users,
             cell_downloads_volume, cell_14_1, cell_strides_downloads, cell_aws_od_downloads,
         ],
         num_columns=2,
@@ -2793,18 +2796,18 @@ with st.expander("Downloads"):
     render_cells([cell_6_1, cell_6_2, cell_7_2, cell_7_1], num_columns=2)
 
 with st.expander("Uploads"):
-    render_cells([cell_date_window, cell_10_1, cell_12_1], num_columns=2)
+    render_cells([cell_10_1, cell_12_1], num_columns=2)
 
 with st.expander("Access Requests"):
     st.markdown(
         'All charts are with respect to the "AD Knowledge Portal" (9603055) '
         "access requirement."
     )
-    render_cells([cell_date_window, cell_17_1, cell_17_2, cell_17_3, cell_17_4, cell_17_5, cell_17_6], num_columns=2)
+    render_cells([cell_17_1, cell_17_2, cell_17_3, cell_17_4, cell_17_5, cell_17_6], num_columns=2)
 
 # Cells that don't fit Overview/Downloads/Uploads; pending review
 with st.expander("Misc."):
-    render_cells([cell_date_window, cell_8_2, cell_16_1], num_columns=2)
+    render_cells([cell_8_2, cell_16_1], num_columns=2)
 
 
 # Footer
