@@ -210,6 +210,7 @@ GRANT ROLE DATA_ANALYTICS TO USER "jessica.lundin@sagebase.org";
 GRANT ROLE DATA_ANALYTICS TO USER "pranita.atri@sagebase.org";
 GRANT ROLE DATA_ANALYTICS TO USER "amelia.kallaher@sagebase.org";
 GRANT ROLE DATA_ANALYTICS TO USER "ernesto.ramirez@sagebase.org";
+GRANT ROLE DATA_ANALYTICS TO USER "heather.johnson@sagebase.org";
 
 // Leaders
 GRANT ROLE SAGE_LEADERS TO USER "kim.baggett@sagebase.org";
